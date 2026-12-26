@@ -16,6 +16,7 @@ jobs:
         with:
           channel: stable
           cache: true
+      - run: flutter create --platforms=windows,android .
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
