@@ -1,14 +1,17 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 void main() => runApp(const BinaryMediaApp());
 
 class BinaryMediaApp extends StatelessWidget {
   const BinaryMediaApp({super.key});
-
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Binary Media Converter',
@@ -28,9 +31,8 @@ class ConverterPage extends StatefulWidget {
 }
 
 class _ConverterPageState extends State<ConverterPage> {
-  static const int maxInputBytes = 8 * 1024 * 1024;
   bool busy = false;
-  String status = 'یک عکس یا ویدیوی کوچک انتخاب کن.';
+  String status = 'یک عکس یا ویدیو انتخاب کن.';
   String? lastFileName;
 
   static const mediaExtensions = <String>[
@@ -38,47 +40,66 @@ class _ConverterPageState extends State<ConverterPage> {
     'mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v',
   ];
 
+  Stream<List<int>> _fileStream(PlatformFile file) {
+    if (file.readStream != null) return file.readStream!;
+    if (file.path != null) return File(file.path!).openRead();
+    throw StateError('این فایل قابل خواندن نیست.');
+  }
+
+  Future<File> _newTempFile(String suffix) async {
+    final dir = await getTemporaryDirectory();
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    return File(dir.path + '/binary_media_' + stamp.toString() + '.' + suffix);
+  }
+
+  Future<void> _exportFile(File file, String suggestedName) async {
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      final destination = await FilePicker.platform.saveFile(
+        dialogTitle: 'ذخیره فایل خروجی',
+        fileName: suggestedName,
+      );
+      if (destination == null) throw StateError('ذخیره لغو شد.');
+      await file.copy(destination);
+    } else {
+      await Share.shareXFiles(
+        [XFile(file.path, name: suggestedName)],
+        text: 'فایل خروجی Binary Media Converter',
+      );
+    }
+  }
+
   Future<void> encodeMedia() async {
     final selection = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: mediaExtensions,
-      withData: true,
+      withReadStream: true,
     );
     if (selection == null) return;
-    final file = selection.files.single;
-    final data = file.bytes;
-    if (data == null) {
-      showMessage('نتوانستم محتوای فایل را بخوانم.');
-      return;
-    }
-    if (data.length > maxInputBytes) {
-      showMessage('نسخه فعلی برای فایل‌های حداکثر ۸ مگابایت بهینه شده است. فایل کوچک‌تری انتخاب کن.');
-      return;
-    }
-
+    final input = selection.files.single;
     setState(() {
       busy = true;
-      lastFileName = file.name;
-      status = 'در حال تبدیل ' + file.name + ' به بیت‌های صفر و یک…';
+      lastFileName = input.name;
+      status = 'در حال تبدیل پیوسته ' + input.name + ' به صفر و یک…';
     });
+
+    File? output;
     try {
-      final encoded = BinaryMediaCodec.encode(data, file.name);
-      final output = await FilePicker.platform.saveFile(
-        dialogTitle: 'ذخیره فایل صفر و یک',
-        fileName: file.name + '.bits',
-        type: FileType.custom,
-        allowedExtensions: const ['bits'],
-        bytes: Uint8List.fromList(utf8.encode(encoded)),
+      output = await _newTempFile('bits');
+      final size = await BinaryMediaCodec.encodeStream(
+        _fileStream(input), output, input.name, input.size,
       );
+      await _exportFile(output, input.name + '.bits');
       if (!mounted) return;
       setState(() {
-        status = output == null
-            ? 'ذخیره لغو شد؛ فایل اصلی بدون تغییر باقی ماند.'
-            : 'تبدیل با موفقیت انجام شد.\nفایل .bits آماده انتقال به دستگاه دیگر است.';
+        status = 'تبدیل تمام شد.\nحجم اصلی: ' + size.toString() +
+            ' بایت\nفایل .bits آماده انتقال است.';
       });
     } catch (error) {
-      showMessage('خطا هنگام تبدیل: ' + error.toString());
+      if (mounted) showMessage('خطا هنگام تبدیل: ' + error.toString());
     } finally {
+      if (output != null && await output.exists()) {
+        try { await output.delete(); } catch (_) {}
+      }
       if (mounted) setState(() => busy = false);
     }
   }
@@ -87,37 +108,31 @@ class _ConverterPageState extends State<ConverterPage> {
     final selection = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['bits', 'txt'],
-      withData: true,
+      withReadStream: true,
     );
     if (selection == null) return;
-    final file = selection.files.single;
-    final data = file.bytes;
-    if (data == null) {
-      showMessage('نتوانستم فایل ورودی را بخوانم.');
-      return;
-    }
-
+    final input = selection.files.single;
     setState(() {
       busy = true;
-      status = 'در حال بازسازی فایل از صفر و یک…';
+      status = 'در حال بازسازی پیوسته فایل از بیت‌ها…';
     });
+
+    File? output;
     try {
-      final restored = BinaryMediaCodec.decode(utf8.decode(data));
-      final output = await FilePicker.platform.saveFile(
-        dialogTitle: 'ذخیره فایل بازسازی‌شده',
-        fileName: restored.fileName,
-        bytes: restored.bytes,
-      );
+      output = await _newTempFile('restored');
+      final result = await BinaryMediaCodec.decodeStream(_fileStream(input), output);
+      await _exportFile(output, result.fileName);
       if (!mounted) return;
       setState(() {
-        status = output == null
-            ? 'ذخیره لغو شد.'
-            : 'بازسازی کامل شد.\nنام: ' + restored.fileName +
-                '\nحجم: ' + restored.bytes.length.toString() + ' بایت';
+        status = 'بازسازی کامل شد.\nنام فایل: ' + result.fileName +
+            '\nحجم: ' + result.byteCount.toString() + ' بایت';
       });
     } catch (error) {
-      showMessage('فایل صفر و یک معتبر نیست یا ناقص است: ' + error.toString());
+      if (mounted) showMessage('فایل صفر و یک معتبر نیست یا ناقص است: ' + error.toString());
     } finally {
+      if (output != null && await output.exists()) {
+        try { await output.delete(); } catch (_) {}
+      }
       if (mounted) setState(() => busy = false);
     }
   }
@@ -153,7 +168,7 @@ class _ConverterPageState extends State<ConverterPage> {
                     ),
                     const SizedBox(height: 10),
                     const Text(
-                      'فایل رسانه را به متن بیت‌های واقعی تبدیل کن؛ سپس فایل .bits را به دستگاه دیگر ببر و نسخه اصلی را بازسازی کن.',
+                      'فایل را به متن واقعی بیت‌ها تبدیل کن و در دستگاه دیگر دوباره بساز. پردازش به‌صورت تکه‌ای انجام می‌شود.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 26),
@@ -199,7 +214,7 @@ class _ConverterPageState extends State<ConverterPage> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'نکته: خروجی متنی صفر و یک حدود ۸ برابر فایل اصلی فضا می‌گیرد. در این نسخه اندازه ورودی به ۸ مگابایت محدود شده است.',
+                      'نسخه جدید پردازش را به‌صورت جریانی انجام می‌دهد و محدودیت ۸ مگابایت ندارد. خروجی متنی تقریباً ۸ برابر فایل اصلی فضا می‌گیرد.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -212,50 +227,121 @@ class _ConverterPageState extends State<ConverterPage> {
       );
 }
 
-class RestoredMedia {
-  const RestoredMedia(this.fileName, this.bytes);
+class DecodedFileInfo {
+  const DecodedFileInfo(this.fileName, this.byteCount);
   final String fileName;
-  final Uint8List bytes;
+  final int byteCount;
 }
 
 class BinaryMediaCodec {
-  static String encode(Uint8List bytes, String fileName) {
-    final name = base64Url.encode(utf8.encode(fileName));
-    final bits = StringBuffer();
-    for (final byte in bytes) {
-      bits.write(byte.toRadixString(2).padLeft(8, '0'));
+  static Future<int> encodeStream(
+    Stream<List<int>> input,
+    File output,
+    String fileName,
+    int expectedSize,
+  ) async {
+    final safeName = base64Url.encode(utf8.encode(fileName));
+    final sink = output.openWrite();
+    var total = 0;
+    try {
+      sink.write('BMC02\nname:' + safeName + '\nsize:' +
+          expectedSize.toString() + '\n\n');
+      final text = StringBuffer();
+      await for (final chunk in input) {
+        for (final byte in chunk) {
+          text.write(byte.toRadixString(2).padLeft(8, '0'));
+          total++;
+        }
+        if (text.length >= 65536) {
+          sink.write(text.toString());
+          text.clear();
+        }
+      }
+      if (text.isNotEmpty) sink.write(text.toString());
+      if (total != expectedSize) {
+        throw StateError('اندازه فایل هنگام خواندن تغییر کرده است.');
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
     }
-    return 'BMC01\nname:' + name + '\nsize:' + bytes.length.toString() +
-        '\n\n' + bits.toString();
+    return total;
   }
 
-  static RestoredMedia decode(String input) {
-    if (!input.startsWith('BMC01\n')) {
-      throw const FormatException('شناسه فایل BMC01 پیدا نشد');
-    }
-    final separator = input.indexOf('\n\n');
-    if (separator < 0) throw const FormatException('سربرگ ناقص است');
-    final header = input.substring(0, separator).split('\n');
-    if (header.length != 3 ||
-        !header[1].startsWith('name:') ||
-        !header[2].startsWith('size:')) {
-      throw const FormatException('اطلاعات فایل ناقص است');
+  static Future<DecodedFileInfo> decodeStream(
+    Stream<List<int>> input,
+    File output,
+  ) async {
+    final sink = output.openWrite();
+    final lines = <String>[];
+    final line = StringBuffer();
+    var inBody = false;
+    var expectedBytes = -1;
+    var currentByte = 0;
+    var bitsInByte = 0;
+    var written = 0;
+    final pending = BytesBuilder(copy: false);
+
+    void flushBytes() {
+      if (pending.length > 0) sink.add(pending.takeBytes());
     }
 
-    final fileName = utf8.decode(base64Url.decode(header[1].substring(5)));
-    final expectedSize = int.parse(header[2].substring(5));
-    final bits = input.substring(separator + 2).replaceAll(RegExp(r'\s+'), '');
-    if (bits.length != expectedSize * 8) {
-      throw const FormatException('تعداد بیت‌ها با اندازه ثبت‌شده مطابقت ندارد');
-    }
-    if (!RegExp(r'^[01]*$').hasMatch(bits)) {
-      throw const FormatException('داده فقط باید شامل صفر و یک باشد');
-    }
+    try {
+      await for (final textChunk in utf8.decoder.bind(input)) {
+        for (final code in textChunk.codeUnits) {
+          if (!inBody) {
+            if (code == 10) {
+              lines.add(line.toString().replaceAll('\r', ''));
+              line.clear();
+              if (lines.length == 4 && lines[3].isEmpty) {
+                if (lines[0] != 'BMC02' ||
+                    !lines[1].startsWith('name:') ||
+                    !lines[2].startsWith('size:')) {
+                  throw const FormatException('سربرگ BMC02 معتبر نیست');
+                }
+                expectedBytes = int.parse(lines[2].substring(5));
+                inBody = true;
+                continue;
+              }
+              if (lines.length > 4) {
+                throw const FormatException('سربرگ فایل نامعتبر است');
+              }
+            } else {
+              line.writeCharCode(code);
+            }
+          } else {
+            if (code == 48 || code == 49) {
+              currentByte = (currentByte << 1) | (code == 49 ? 1 : 0);
+              bitsInByte++;
+              if (bitsInByte == 8) {
+                pending.addByte(currentByte);
+                written++;
+                currentByte = 0;
+                bitsInByte = 0;
+                if (pending.length >= 65536) flushBytes();
+              }
+            } else if (code != 10 && code != 13 && code != 32 && code != 9) {
+              throw const FormatException('داده شامل نویسه‌ای غیر از صفر و یک است');
+            }
+          }
+        }
+      }
 
-    final output = Uint8List(expectedSize);
-    for (var i = 0; i < expectedSize; i++) {
-      output[i] = int.parse(bits.substring(i * 8, i * 8 + 8), radix: 2);
+      if (!inBody || lines.length != 4) {
+        throw const FormatException('سربرگ ناقص است');
+      }
+      if (bitsInByte != 0 || written != expectedBytes) {
+        throw const FormatException('تعداد بیت‌ها با اندازه ثبت‌شده مطابقت ندارد');
+      }
+      final name = utf8.decode(base64Url.decode(lines[1].substring(5)));
+      if (name.isEmpty || name.contains('/') || name.contains(r'\')) {
+        throw const FormatException('نام فایل در سربرگ معتبر نیست');
+      }
+      flushBytes();
+      await sink.flush();
+      return DecodedFileInfo(name, written);
+    } finally {
+      await sink.close();
     }
-    return RestoredMedia(fileName, output);
   }
 }
