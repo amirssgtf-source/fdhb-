@@ -96,7 +96,9 @@ class _ConverterPageState extends State<ConverterPage> {
     } catch (error) {
       if (mounted) showMessage('خطا هنگام تبدیل: ' + error.toString());
     } finally {
-      if (output != null && await output.exists()) {
+      if (output != null &&
+          await output.exists() &&
+          (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
         try { await output.delete(); } catch (_) {}
       }
       if (mounted) setState(() => busy = false);
