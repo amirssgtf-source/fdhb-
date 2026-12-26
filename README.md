@@ -1,10 +1,15 @@
 # Binary Media Converter
 
-Flutter starter app for Windows and Android. It converts small image/video files into a reversible UTF-8 text file containing literal bits (0 and 1), then restores the original bytes and filename on another device.
+Flutter app for Windows and Android. It converts image/video bytes into a reversible text file containing literal 0/1 characters and restores those bytes on another device.
 
 ## Supported inputs
 - Images: JPG, JPEG, PNG, WEBP, GIF, BMP
 - Videos: MP4, MOV, MKV, AVI, WEBM, M4V
+
+## Streaming version
+Version 1.1 reads the source in a stream and writes the bit text incrementally to a temporary file. It removes the previous 8 MiB application limit and avoids keeping the entire expanded bit string in RAM. On Windows, the user selects a destination path. On Android, the generated file is handed to the Android share sheet so it can be saved or transferred using an installed destination app.
+
+The literal text representation is approximately 8 times the source file size, plus a small header. Make sure the destination has enough free space. Very large files will take longer to convert and transfer.
 
 ## Run locally
 1. Install Flutter stable and the platform toolchains.
@@ -18,7 +23,7 @@ Flutter starter app for Windows and Android. It converts small image/video files
 GitHub Actions builds both targets on pushes and pull requests. Download generated builds from the Actions run artifacts.
 
 ## File format
-The `.bits` text format starts with a `BMC01` header, stores the original filename (Base64URL) and byte length, then stores every source byte as exactly eight ASCII 0/1 characters. The decoder validates the bit count before reconstructing the original bytes.
+The `.bits` text format starts with `BMC02`, stores the original filename as Base64URL and the original byte length, then stores exactly eight ASCII 0/1 characters for every original byte. The decoder validates the header, byte alignment, and expected size before reconstructing the file.
 
-## Current MVP limit
-The UI caps input at 8 MiB because literal text bits use roughly eight times the original storage and the current implementation holds the encoded text in memory. Large-video streaming is a planned improvement. The app does not upload media to a server.
+## Privacy
+Media is processed locally. The app does not upload source media to a server.
