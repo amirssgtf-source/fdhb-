@@ -37,9 +37,9 @@ void main() {
 
     try {
       await bits.writeAsString('BMC02\nname:dGVzdC5tcDQ=\nsize:2\n\n0100000');
-      expect(
-        () => BinaryMediaCodec.decodeStream(bits.openRead(), restored),
-        throwsFormatException,
+      await expectLater(
+        BinaryMediaCodec.decodeStream(bits.openRead(), restored),
+        throwsA(isA<FormatException>()),
       );
     } finally {
       await directory.delete(recursive: true);
