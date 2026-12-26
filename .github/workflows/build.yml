@@ -18,7 +18,22 @@ jobs:
           cache: true
       - run: flutter create --platforms=android .
       - name: Set Android compile SDK
-        run: sed -i -E 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/; s/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle*
+        shell: bash
+        run: |
+          echo "Before:"
+          grep -R -n "compileSdk" android || true
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i -E \
+                -e 's/flutter\.compileSdkVersion/36/g' \
+                -e 's/compileSdkVersion[[:space:]]+[0-9]+/compileSdkVersion 36/g' \
+                -e 's/compileSdk[[:space:]]*=[[:space:]]*[0-9]+/compileSdk = 36/g' \
+                "$f"
+            fi
+          done
+          echo "After:"
+          grep -R -n "compileSdk" android || true
+          grep -n "compileSdk" android/app/build.gradle*
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
