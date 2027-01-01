@@ -17,15 +17,19 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --platforms=android .
-      - name: Configure Android app
+      - name: Prepare app icon and Android internet permission
         shell: bash
         run: |
+          python3 -m pip install --quiet cairosvg
           python3 - <<'PY'
           from pathlib import Path
+          import cairosvg
+          cairosvg.svg2png(url='assets/gtf_icon.svg', write_to='assets/gtf_icon.png', output_width=512, output_height=512)
           p = Path('android/app/src/main/AndroidManifest.xml')
           s = p.read_text()
           if 'android.permission.INTERNET' not in s:
-              s = s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n    <uses-permission android:name="android.permission.INTERNET"/>')
+              head, rest = s.split('>', 1)
+              s = head + '>\n    <uses-permission android:name="android.permission.INTERNET"/>' + rest
           s = s.replace('android:label="gtf_downloader"', 'android:label="GTF Downloader"')
           p.write_text(s)
           PY
