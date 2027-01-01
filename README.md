@@ -1,6 +1,6 @@
 # GTF Downloader
 
-GTF Downloader is an Android-first Flutter download manager with a Persian interface, a dark/blue default theme, a light theme, direct HTTP/HTTPS downloads, progress display, cancellation, a local downloads list, session byte statistics, and lossless GZIP compression/extraction.
+GTF Downloader is an Android-first Flutter download manager with a Persian interface, dark/blue default theme, light theme, direct HTTP/HTTPS downloads, progress display, cancellation, local file management, session byte statistics, and lossless GZIP compression/extraction.
 
 ## Current features
 - Android app, designed for Android 8.0 (API 26) and newer.
@@ -9,6 +9,7 @@ GTF Downloader is an Android-first Flutter download manager with a Persian inter
 - Duplicate filename protection.
 - GZIP compression and extraction without data loss.
 - Persian interface and light/dark themes.
+- GTF launcher icon artwork in `assets/gtf_icon.svg`; the Android build workflow converts it to PNG and generates launcher icons.
 
 ## Important limitations
 - GZIP is lossless but does not guarantee smaller output, especially for MP4, ZIP, APK, and other already-compressed formats.
@@ -19,7 +20,10 @@ GTF Downloader is an Android-first Flutter download manager with a Persian inter
 - Dedicated image/video transcoding is not included in this first version.
 
 ## Build
+The GitHub Actions workflow builds a release APK automatically. For a local build:
 ```bash
+python3 -m pip install cairosvg
+python3 -c "import cairosvg; cairosvg.svg2png(url='assets/gtf_icon.svg', write_to='assets/gtf_icon.png', output_width=512, output_height=512)"
 flutter pub get
 dart run flutter_launcher_icons
 flutter test
