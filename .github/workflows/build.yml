@@ -17,6 +17,27 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --platforms=android .
+      - name: Set Android compile SDK
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-36"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
+          p = next((x for x in candidates if x.exists()), None)
+          if p is None:
+              raise SystemExit('Android app Gradle file not found')
+          s = p.read_text()
+          if p.suffix == '.kts':
+              s, n = re.subn(r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36', s)
+          else:
+              s, n = re.subn(r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36', s)
+          if n == 0:
+              raise SystemExit('Could not update compileSdk in ' + str(p))
+          p.write_text(s)
+          print('Set compileSdk 36 in', p)
+          PY
       - name: Prepare app icon and Android internet permission
         shell: bash
         run: |
