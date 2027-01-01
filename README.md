@@ -1,29 +1,29 @@
-# Binary Media Converter
+# GTF Downloader
 
-Flutter app for Windows and Android. It converts image/video bytes into a reversible text file containing literal 0/1 characters and restores those bytes on another device.
+GTF Downloader is an Android-first Flutter download manager with a Persian interface, a dark/blue default theme, a light theme, direct HTTP/HTTPS downloads, progress display, cancellation, a local downloads list, session byte statistics, and lossless GZIP compression/extraction.
 
-## Supported inputs
-- Images: JPG, JPEG, PNG, WEBP, GIF, BMP
-- Videos: MP4, MOV, MKV, AVI, WEBM, M4V
+## Current features
+- Android app, designed for Android 8.0 (API 26) and newer.
+- Direct single-file HTTP/HTTPS downloads with progress and cancellation.
+- Private app storage in the GTF Downloads folder.
+- Duplicate filename protection.
+- GZIP compression and extraction without data loss.
+- Persian interface and light/dark themes.
 
-## Streaming version
-Version 1.1 reads the source in a stream and writes the bit text incrementally to a temporary file. It removes the previous 8 MiB application limit and avoids keeping the entire expanded bit string in RAM. On Windows, the user selects a destination path. On Android, the generated file is handed to the Android share sheet so it can be saved or transferred using an installed destination app.
-
-The literal text representation is approximately 8 times the source file size, plus a small header. Make sure the destination has enough free space. Very large files will take longer to convert and transfer.
-
-## Run locally
-1. Install Flutter stable and the platform toolchains.
-2. Run `flutter pub get`.
-3. Run `flutter run -d windows` or `flutter run -d <android-device-id>`.
+## Important limitations
+- GZIP is lossless but does not guarantee smaller output, especially for MP4, ZIP, APK, and other already-compressed formats.
+- Compression after downloading does not reduce internet usage. Real network savings require the source server to provide a smaller representation before download.
+- Wi-Fi-only is currently a manual lock; automatic network-type detection is not yet implemented.
+- Downloads are single-stream. HTTP Range resume, ETag validation, segmented downloads, scheduling, and foreground-service notifications are planned.
+- Statistics show bytes received by the app during the current session, not carrier-billed usage.
+- Dedicated image/video transcoding is not included in this first version.
 
 ## Build
-- Windows: `flutter build windows --release`
-- Android APK: `flutter build apk --release`
+```bash
+flutter pub get
+dart run flutter_launcher_icons
+flutter test
+flutter build apk --release
+```
 
-GitHub Actions builds both targets on pushes and pull requests. Download generated builds from the Actions run artifacts.
-
-## File format
-The `.bits` text format starts with `BMC02`, stores the original filename as Base64URL and the original byte length, then stores exactly eight ASCII 0/1 characters for every original byte. The decoder validates the header, byte alignment, and expected size before reconstructing the file.
-
-## Privacy
-Media is processed locally. The app does not upload source media to a server.
+APK output: `build/app/outputs/flutter-apk/app-release.apk`.
